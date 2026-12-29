@@ -1,0 +1,6 @@
+# Build output
+build/
+
+# Window layout files written by the viewer
+imgui.ini
+.polyscope.ini
