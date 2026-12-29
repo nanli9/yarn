@@ -1,9 +1,6 @@
 #include "yarn/models/yarn_system.hpp"
 
-#include "yarn/bspline.hpp"
-
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -13,28 +10,19 @@ namespace yarn::models {
 
 namespace {
 
-// Gauss-Legendre with 4 points on [0, 1]. Exact up to degree 7, and the product
-// of two cubic weights has degree 6, so the mass matrix below is exact.
-constexpr std::array<double, 4> kGaussPoint = {
-    0.5 - 0.5 * 0.8611363115940526, 0.5 - 0.5 * 0.3399810435848563,
-    0.5 + 0.5 * 0.3399810435848563, 0.5 + 0.5 * 0.8611363115940526};
-constexpr std::array<double, 4> kGaussWeight = {
-    0.5 * 0.3478548451374538, 0.5 * 0.6521451548625461,
-    0.5 * 0.6521451548625461, 0.5 * 0.3478548451374538};
-
-// integral over [0, 1] of w_a(u) w_b(u) du, for the four weights of a segment.
-std::array<std::array<double, 4>, 4> weightProducts() {
-  std::array<std::array<double, 4>, 4> products{};
-  for (std::size_t g = 0; g < kGaussPoint.size(); ++g) {
-    const std::array<double, 4> w = bsplineWeights(kGaussPoint[g]);
-    for (std::size_t a = 0; a < 4; ++a) {
-      for (std::size_t b = 0; b < 4; ++b) {
-        products[a][b] += kGaussWeight[g] * w[a] * w[b];
-      }
-    }
-  }
-  return products;
-}
+// The "element mass matrix" of one spline segment, for unit mass:
+//
+//     kWeightProducts[a][b] = integral over [0, 1] of w_a(u) w_b(u) du
+//
+// with w_0..w_3 the weights of the segment's four control points
+// (bsplineWeights). The four weight curves are the same on every segment, so
+// this is computed once, by hand, and is exact. The 16 entries add up to 1:
+// a segment hands out exactly its own mass.
+constexpr double kWeightProducts[4][4] = {
+    {20.0 / 5040.0, 129.0 / 5040.0, 60.0 / 5040.0, 1.0 / 5040.0},
+    {129.0 / 5040.0, 1188.0 / 5040.0, 933.0 / 5040.0, 60.0 / 5040.0},
+    {60.0 / 5040.0, 933.0 / 5040.0, 1188.0 / 5040.0, 129.0 / 5040.0},
+    {1.0 / 5040.0, 60.0 / 5040.0, 129.0 / 5040.0, 20.0 / 5040.0}};
 
 }  // namespace
 
@@ -73,8 +61,9 @@ YarnSystem::YarnSystem(const Yarn& yarn, double massPerLength)
   restPositions_ = flatten(yarn.controlPoints);
   isFixed_.assign(static_cast<std::size_t>(dofs()), 0);
 
-  // Segment i spreads its mass, m_unit * l_i, over its control points i..i+3.
-  const std::array<std::array<double, 4>, 4> products = weightProducts();
+  // Assembly, as in FEM: segment i has mass m_unit * l_i, and adds that mass
+  // times the table above into the rows and columns of its control points
+  // i..i+3. The same value goes on x, y and z.
   const int segments = controlPointCount_ - 3;
   std::vector<Triplet> entries;
   entries.reserve(static_cast<std::size_t>(segments) * 16 * 3);
@@ -82,8 +71,7 @@ YarnSystem::YarnSystem(const Yarn& yarn, double massPerLength)
     const double segmentMass = massPerLength * yarn.restLength[static_cast<std::size_t>(i)];
     for (int a = 0; a < 4; ++a) {
       for (int b = 0; b < 4; ++b) {
-        const double value =
-            segmentMass * products[static_cast<std::size_t>(a)][static_cast<std::size_t>(b)];
+        const double value = segmentMass * kWeightProducts[a][b];
         for (int axis = 0; axis < 3; ++axis) {
           entries.emplace_back(3 * (i + a) + axis, 3 * (i + b) + axis, value);
         }

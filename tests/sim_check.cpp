@@ -27,6 +27,7 @@
 #include <Eigen/Dense>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -257,6 +258,42 @@ void checkMass() {
   const double corner = kMassPerLength * y.restLength[0] / 252.0;
   report(std::abs(m.coeff(0, 0) - corner) < 1e-14 * corner, "mass: first entry matches closed form",
          number(m.coeff(0, 0)) + " against " + number(corner));
+
+  // The whole matrix again, by a different route: the integral of
+  // m(s) b_k(s) b_l(s) taken numerically, segment by segment, with Gauss's
+  // 4-point rule (exact for the degree-6 product of two cubic weights).
+  const double gaussPoint[4] = {0.5 - 0.5 * 0.8611363115940526, 0.5 - 0.5 * 0.3399810435848563,
+                                0.5 + 0.5 * 0.3399810435848563, 0.5 + 0.5 * 0.8611363115940526};
+  const double gaussWeight[4] = {0.5 * 0.3478548451374538, 0.5 * 0.6521451548625461,
+                                 0.5 * 0.6521451548625461, 0.5 * 0.3478548451374538};
+  const int points = system.controlPointCount();
+  Eigen::MatrixXd reference = Eigen::MatrixXd::Zero(points, points);
+  for (int i = 0; i < y.segmentCount(); ++i) {
+    for (int g = 0; g < 4; ++g) {
+      const std::array<double, 4> w = yarn::bsplineWeights(gaussPoint[g]);
+      for (int a = 0; a < 4; ++a) {
+        for (int b = 0; b < 4; ++b) {
+          reference(i + a, i + b) += kMassPerLength * y.restLength[static_cast<std::size_t>(i)] *
+                                     gaussWeight[g] * w[static_cast<std::size_t>(a)] *
+                                     w[static_cast<std::size_t>(b)];
+        }
+      }
+    }
+  }
+  const Eigen::MatrixXd dense = Eigen::MatrixXd(m);
+  double worst = 0.0;
+  for (int k = 0; k < points; ++k) {
+    for (int l = 0; l < points; ++l) {
+      for (int r = 0; r < 3; ++r) {
+        for (int c = 0; c < 3; ++c) {
+          const double expectedEntry = r == c ? reference(k, l) : 0.0;
+          worst = std::max(worst, std::abs(dense(3 * k + r, 3 * l + c) - expectedEntry));
+        }
+      }
+    }
+  }
+  report(worst < 1e-15, "mass: every entry matches the integral taken numerically",
+         "largest difference " + number(worst) + " g");
 }
 
 // ---------------------------------------------------------------------------
