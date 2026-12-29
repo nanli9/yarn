@@ -2,9 +2,22 @@
 
 Yarn-level knitted cloth, following Kaldor et al. 2008 [1].
 
-**Status.** Only the initial yarn shape is built: one yarn, three knit styles
-(stockinette, garter, 2-2 rib), shown in a Polyscope viewer. There is no
-simulation code yet. The "Plan" section is the formulation to implement next.
+**Status.**
+
+- Done: the initial yarn shape. One yarn, three knit styles (stockinette,
+  garter, 2-2 rib), shown in a Polyscope viewer.
+- Done: the structure of the simulation. Backward Euler as the minimisation of
+  the incremental potential, solved by Newton's method, with the energy as a
+  list of terms that can be added to.
+- Not done: the energies. Bending and contact are placeholders that return
+  zero, so a step is free flight for now. The viewer does not simulate yet.
+
+| Folder | What it holds |
+|---|---|
+| `solvers/` | a function to minimise, Newton, line search, linear solver |
+| `energies/` | one class per energy term (bending, contact: placeholders) |
+| `models/` | the yarn: mass matrix and the sum of its energy terms |
+| `integrators/` | the incremental potential and the backward Euler step |
 
 ## Build
 
@@ -13,10 +26,11 @@ cmake -S . -B build
 cmake --build build --config Release
 ```
 
-This gives `knit_viewer` (the viewer) and `knit_check` (checks of the yarn shape).
+This gives `knit_viewer` (the viewer), `knit_check` (checks of the yarn shape)
+and `sim_check` (checks of the simulation structure).
 Needs C++20 and CMake; Eigen and Polyscope are downloaded by CMake.
 
-## Plan
+## Formulation
 
 ### Yarn: cubic B-spline, control points are the unknowns
 
